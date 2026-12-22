@@ -1,0 +1,43 @@
+/* --- Foro --- */
+.foro-card { transition: transform .15s, box-shadow .15s; }
+.foro-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+.vote-box { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 44px; }
+.vote-box .btn { padding: 2px 6px; border: none; color: #888; font-size: 1.1rem; }
+.vote-box .btn:hover { color: #ff7a45; }
+
+/* --- Chatbot --- */
+#petbotBtn {
+  position: fixed; bottom: 22px; right: 22px;
+  width: 60px; height: 60px; border-radius: 50%;
+  background: linear-gradient(135deg,#ff7a45,#ff5722);
+  color: #fff; display: flex; align-items: center; justify-content: center;
+  font-size: 1.8rem; cursor: pointer; z-index: 1080;
+  box-shadow: 0 8px 22px rgba(255,87,34,.45);
+  transition: transform .2s;
+}
+#petbotBtn:hover { transform: scale(1.08); }
+
+#petbotPanel {
+  position: fixed; bottom: 95px; right: 22px;
+  width: 360px; max-width: calc(100vw - 30px);
+  height: 480px; max-height: calc(100vh - 130px);
+  background: #fff; border-radius: 16px; overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0,0,0,.25);
+  display: flex; flex-direction: column; z-index: 1080;
+}
+.petbot-header {
+  background: linear-gradient(135deg,#ff7a45,#ff5722);
+  color:#fff; padding:10px 14px; font-weight:600;
+  display:flex; justify-content:space-between; align-items:center;
+}
+.petbot-msgs { flex:1; padding:12px; overflow-y:auto; background:#f8f9fa; }
+.petbot-msg { padding:8px 12px; border-radius:14px; margin-bottom:8px; max-width:85%; font-size:.92rem; line-height:1.35; }
+.petbot-msg.bot { background:#fff; border:1px solid #eee; }
+.petbot-msg.user { background:#ff7a45; color:#fff; margin-left:auto; }
+.petbot-msg.typing { opacity:.6; font-style:italic; }
+.petbot-form { display:flex; gap:6px; padding:8px; border-top:1px solid #eee; background:#fff; }
+.petbot-form input { flex:1; }
+@media (max-width: 480px) {
+  #petbotPanel { right: 10px; left: 10px; width: auto; }
+  #petbotBtn   { right: 14px; bottom: 14px; }
+}
