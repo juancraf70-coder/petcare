@@ -1,23 +1,30 @@
 <?php
+// READ: esta página muestra publicaciones guardadas en la base de datos.
+// La sesión también permite saber si el visitante puede publicar o votar.
 session_start();
 include 'includes/header.php';
 
+// Los filtros llegan por la URL, por ejemplo: foro.php?cat=perros&orden=top
 $cat_slug = $_GET['cat'] ?? '';
 $orden = $_GET['orden'] ?? 'nuevo';
 
-// Elegir cómo ordenar las publicaciones.
+// Elegimos el orden con una lista de opciones conocidas.
+// Así no ponemos directamente un valor enviado por la URL dentro del SQL.
 if ($orden === 'top') {
     $orden_sql = ' ORDER BY p.votos DESC, p.created_at DESC';
 } else {
     $orden_sql = ' ORDER BY p.created_at DESC';
 }
 
-// Si se eligió una categoría, mostrar solo sus publicaciones.
+// Esta consulta une publicaciones con categorías para mostrar el nombre,
+// icono y color de cada categoría junto al post.
 $sql = "SELECT p.*, c.nombre AS cat_nombre, c.slug AS cat_slug,
                c.icono AS cat_icono, c.color AS cat_color
         FROM foro_posts p
         JOIN foro_categorias c ON c.id_categoria = p.id_categoria";
 
+// Con categoría usamos una consulta preparada porque el slug viene de la URL.
+// Sin categoría pedimos todas las publicaciones.
 if ($cat_slug !== '') {
     $sql .= ' WHERE c.slug = ?';
     $sql .= $orden_sql;
@@ -77,7 +84,8 @@ $categorias = $conexion->query("SELECT * FROM foro_categorias ORDER BY nombre");
             </div>
         </div>
 
-        <?php if ($posts->num_rows === 0): ?>
+        <?php // Si la consulta no encontró filas, mostramos un mensaje vacío.
+        if ($posts->num_rows === 0): ?>
             <div class="alert alert-info text-center p-4">
                 <i class="bi bi-inbox display-4 d-block mb-2"></i>
                 Aún no hay publicaciones aquí. ¡Sé el primero en compartir!
@@ -127,6 +135,7 @@ $categorias = $conexion->query("SELECT * FROM foro_categorias ORDER BY nombre");
 </div>
 
 <script>
+// Cada botón manda el voto a foro_guardar.php y actualiza el número en pantalla.
 document.querySelectorAll('.btn-vote').forEach(function(boton) {
     boton.addEventListener('click', function() {
         const tipo = this.dataset.tipo;

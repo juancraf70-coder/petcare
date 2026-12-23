@@ -1,4 +1,5 @@
 <?php
+// CREATE: solo las personas con sesión iniciada pueden crear una publicación.
 session_start();
 if (!isset($_SESSION['usuario_id'])) {
     header('Location: login.php');
@@ -7,16 +8,19 @@ if (!isset($_SESSION['usuario_id'])) {
 
 include 'includes/header.php';
 
+// Llenamos el selector del formulario con las categorías disponibles.
 $categorias = $conexion->query("SELECT * FROM foro_categorias ORDER BY nombre");
 $error = '';
 
+// El formulario se procesa cuando llega una petición POST.
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Leemos lo escrito y quitamos espacios al principio y al final.
     $id_categoria = (int) ($_POST['id_categoria'] ?? 0);
     $titulo = trim($_POST['titulo'] ?? '');
     $contenido = trim($_POST['contenido'] ?? '');
     $ruta_imagen = null;
 
-    // Revisar los campos escritos en el formulario.
+    // Validar antes de intentar guardar en la base de datos.
     if ($id_categoria <= 0 || $titulo === '' || $contenido === '') {
         $error = 'Todos los campos son obligatorios.';
     }
@@ -25,7 +29,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'El título no puede superar 200 caracteres.';
     }
 
-    // La imagen es opcional. Si se sube, revisar formato y tamaño.
+    // La imagen es opcional. El formulario usa multipart/form-data
+    // para que PHP pueda recibir el archivo en $_FILES.
     if ($error === '' && !empty($_FILES['imagen']['name'])) {
         $archivo = $_FILES['imagen'];
         $extension = strtolower(pathinfo($archivo['name'], PATHINFO_EXTENSION));
@@ -44,7 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // Si no hubo errores, guardar la publicación en la base de datos.
+    // Si no hubo errores, INSERT crea una fila nueva en foro_posts.
+    // Los signos ? son valores que se agregan de forma segura con bind_param.
     if ($error === '') {
         $usuario_id = (int) $_SESSION['usuario_id'];
         $nombre_usuario = $_SESSION['usuario_nombre'];
@@ -64,6 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
 
         if ($consulta->execute()) {
+            // Después de guardar, mostramos la publicación recién creada.
             header('Location: foro_post.php?id=' . $conexion->insert_id);
             exit;
         }

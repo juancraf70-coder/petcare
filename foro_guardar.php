@@ -1,4 +1,6 @@
 <?php
+// Este archivo recibe acciones desde JavaScript y responde con JSON.
+// Por eso no incluimos el encabezado HTML del sitio.
 session_start();
 header('Content-Type: application/json; charset=utf-8');
 include 'includes/conexion.php';
@@ -9,6 +11,7 @@ if (!isset($_SESSION['usuario_id'])) {
     exit;
 }
 
+// JavaScript manda JSON en el cuerpo de la petición; lo convertimos a un array.
 $usuario_id = (int) $_SESSION['usuario_id'];
 $datos = json_decode(file_get_contents('php://input'), true);
 
@@ -18,7 +21,7 @@ if (!is_array($datos)) {
 
 $accion = $datos['accion'] ?? '';
 
-// Guardar o cambiar un voto.
+// UPDATE: guardar, cambiar o quitar el voto de una publicación/comentario.
 if ($accion === 'votar') {
     $tipo = $datos['tipo'] ?? 'post';
     if ($tipo !== 'comentario') {
@@ -36,7 +39,7 @@ if ($accion === 'votar') {
         exit;
     }
 
-    // Buscar si esta persona ya había votado por este elemento.
+    // Buscamos el voto anterior para decidir qué operación hacer.
     $consulta = $conexion->prepare(
         'SELECT id_voto, valor FROM foro_votos WHERE usuario_id = ? AND tipo = ? AND id_referencia = ?'
     );
@@ -45,7 +48,8 @@ if ($accion === 'votar') {
     $voto_anterior = $consulta->get_result()->fetch_assoc();
     $consulta->close();
 
-    // Elegir la tabla y el campo según el tipo de elemento.
+    // Elegimos entre tablas y columnas definidas aquí.
+    // Los nombres de tabla no se pueden pasar como ? en una consulta preparada.
     if ($tipo === 'comentario') {
         $tabla = 'foro_comentarios';
         $campo_id = 'id_comentario';
@@ -87,7 +91,7 @@ if ($accion === 'votar') {
     exit;
 }
 
-// Guardar un comentario.
+// CREATE: validar y guardar un comentario nuevo.
 if ($accion === 'comentar') {
     $id_post = (int) ($datos['id_post'] ?? 0);
     $contenido = trim($datos['contenido'] ?? '');

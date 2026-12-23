@@ -1,6 +1,8 @@
 <?php
+// READ: mostramos una publicación concreta y sus comentarios.
 session_start();
 
+// El enlace del foro manda el identificador en la URL: foro_post.php?id=5
 $id_post = (int) ($_GET['id'] ?? 0);
 if ($id_post <= 0) {
     header('Location: foro.php');
@@ -107,7 +109,7 @@ $consulta->close();
 </div>
 
 <script>
-// Votos
+// Los votos se procesan en el mismo archivo que los votos del listado.
 document.querySelectorAll('.btn-vote').forEach(function(boton) {
     boton.addEventListener('click', function() {
         const id = this.dataset.id;
@@ -132,7 +134,8 @@ document.querySelectorAll('.btn-vote').forEach(function(boton) {
     });
 });
 
-// Enviar el comentario sin recargar la página completa.
+// El formulario se envía sin recargar. Foro_guardar.php guarda el comentario;
+// si todo sale bien, recargamos para mostrar la nueva fila de la base de datos.
 const form = document.getElementById('formComentario');
 if (form) {
     form.addEventListener('submit', function(evento) {
