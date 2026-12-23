@@ -3,28 +3,33 @@ session_start();
 include 'includes/header.php';
 
 $cat_slug = $_GET['cat'] ?? '';
-$orden    = $_GET['orden'] ?? 'nuevo'; // nuevo | top
+$orden = $_GET['orden'] ?? 'nuevo';
 
-$sql = "SELECT p.*, c.nombre AS cat_nombre, c.slug AS cat_slug, c.icono AS cat_icono, c.color AS cat_color
-        FROM foro_posts p
-        JOIN foro_categorias c ON c.id_categoria = p.id_categoria";
-$params = [];
-$types  = '';
-
-if ($cat_slug !== '') {
-    $sql .= " WHERE c.slug = ?";
-    $params[] = $cat_slug;
-    $types .= 's';
+// Elegir cómo ordenar las publicaciones.
+if ($orden === 'top') {
+    $orden_sql = ' ORDER BY p.votos DESC, p.created_at DESC';
+} else {
+    $orden_sql = ' ORDER BY p.created_at DESC';
 }
 
-$sql .= ($orden === 'top')
-    ? " ORDER BY p.votos DESC, p.created_at DESC"
-    : " ORDER BY p.created_at DESC";
+// Si se eligió una categoría, mostrar solo sus publicaciones.
+$sql = "SELECT p.*, c.nombre AS cat_nombre, c.slug AS cat_slug,
+               c.icono AS cat_icono, c.color AS cat_color
+        FROM foro_posts p
+        JOIN foro_categorias c ON c.id_categoria = p.id_categoria";
 
-$stmt = $conexion->prepare($sql);
-if ($params) $stmt->bind_param($types, ...$params);
-$stmt->execute();
-$posts = $stmt->get_result();
+if ($cat_slug !== '') {
+    $sql .= ' WHERE c.slug = ?';
+    $sql .= $orden_sql;
+
+    $consulta = $conexion->prepare($sql);
+    $consulta->bind_param('s', $cat_slug);
+    $consulta->execute();
+    $posts = $consulta->get_result();
+} else {
+    $sql .= $orden_sql;
+    $posts = $conexion->query($sql);
+}
 
 $categorias = $conexion->query("SELECT * FROM foro_categorias ORDER BY nombre");
 ?>
@@ -122,21 +127,24 @@ $categorias = $conexion->query("SELECT * FROM foro_categorias ORDER BY nombre");
 </div>
 
 <script>
-document.querySelectorAll('.btn-vote').forEach(b => {
-    b.addEventListener('click', function() {
-        const tipo = this.dataset.tipo, id = this.dataset.id, valor = this.dataset.valor;
+document.querySelectorAll('.btn-vote').forEach(function(boton) {
+    boton.addEventListener('click', function() {
+        const tipo = this.dataset.tipo;
+        const id = this.dataset.id;
+        const valor = this.dataset.valor;
+
         fetch('foro_guardar.php', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({accion:'votar', tipo, id, valor})
+            body: JSON.stringify({accion: 'votar', tipo: tipo, id: id, valor: valor})
         })
-        .then(r => r.json())
-        .then(d => {
-            if (d.ok) {
+        .then(function(respuesta) { return respuesta.json(); })
+        .then(function(datos) {
+            if (datos.ok) {
                 const el = document.querySelector('.votos-' + id);
-                if (el) el.textContent = d.nuevos_votos;
+                if (el) el.textContent = datos.nuevos_votos;
             } else {
-                alert(d.error || 'Debes iniciar sesión para votar');
+                alert(datos.error || 'Debes iniciar sesión para votar');
             }
         });
     });

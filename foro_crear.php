@@ -1,49 +1,75 @@
 <?php
 session_start();
-if (!isset($_SESSION['usuario_id'])) { header('Location: login.php'); exit; }
+if (!isset($_SESSION['usuario_id'])) {
+    header('Location: login.php');
+    exit;
+}
+
 include 'includes/header.php';
 
 $categorias = $conexion->query("SELECT * FROM foro_categorias ORDER BY nombre");
 $error = '';
-$ok    = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $id_cat    = (int)($_POST['id_categoria'] ?? 0);
-    $titulo    = trim($_POST['titulo'] ?? '');
+    $id_categoria = (int) ($_POST['id_categoria'] ?? 0);
+    $titulo = trim($_POST['titulo'] ?? '');
     $contenido = trim($_POST['contenido'] ?? '');
+    $ruta_imagen = null;
 
-    if ($id_cat <= 0 || $titulo === '' || $contenido === '') {
+    // Revisar los campos escritos en el formulario.
+    if ($id_categoria <= 0 || $titulo === '' || $contenido === '') {
         $error = 'Todos los campos son obligatorios.';
-    } elseif (mb_strlen($titulo) > 200) {
+    }
+
+    if ($error === '' && mb_strlen($titulo) > 200) {
         $error = 'El título no puede superar 200 caracteres.';
-    } else {
-        $ruta_imagen = null;
-        if (!empty($_FILES['imagen']['name']) && $_FILES['imagen']['error'] === 0) {
-            $ext = strtolower(pathinfo($_FILES['imagen']['name'], PATHINFO_EXTENSION));
-            if (in_array($ext, ['jpg','jpeg','png','gif','webp']) && $_FILES['imagen']['size'] <= 3*1024*1024) {
-                if (!is_dir('uploads/foro')) mkdir('uploads/foro', 0755, true);
-                $nom = 'foro_' . $_SESSION['usuario_id'] . '_' . time() . '.' . $ext;
-                $ruta_imagen = 'uploads/foro/' . $nom;
-                move_uploaded_file($_FILES['imagen']['tmp_name'], $ruta_imagen);
-            } else {
-                $error = 'Imagen no válida (máx 3MB, JPG/PNG/GIF/WEBP).';
+    }
+
+    // La imagen es opcional. Si se sube, revisar formato y tamaño.
+    if ($error === '' && !empty($_FILES['imagen']['name'])) {
+        $archivo = $_FILES['imagen'];
+        $extension = strtolower(pathinfo($archivo['name'], PATHINFO_EXTENSION));
+        $extensiones_validas = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+
+        if ($archivo['error'] !== 0 || !in_array($extension, $extensiones_validas) || $archivo['size'] > 3 * 1024 * 1024) {
+            $error = 'Imagen no válida (máx 3MB, JPG/PNG/GIF/WEBP).';
+        } else {
+            if (!is_dir('uploads/foro')) {
+                mkdir('uploads/foro', 0755, true);
             }
+
+            $nombre_archivo = 'foro_' . $_SESSION['usuario_id'] . '_' . time() . '.' . $extension;
+            $ruta_imagen = 'uploads/foro/' . $nombre_archivo;
+            move_uploaded_file($archivo['tmp_name'], $ruta_imagen);
+        }
+    }
+
+    // Si no hubo errores, guardar la publicación en la base de datos.
+    if ($error === '') {
+        $usuario_id = (int) $_SESSION['usuario_id'];
+        $nombre_usuario = $_SESSION['usuario_nombre'];
+
+        $consulta = $conexion->prepare(
+            'INSERT INTO foro_posts (id_categoria, usuario_id, autor_nombre, titulo, contenido, imagen)
+             VALUES (?, ?, ?, ?, ?, ?)'
+        );
+        $consulta->bind_param(
+            'iissss',
+            $id_categoria,
+            $usuario_id,
+            $nombre_usuario,
+            $titulo,
+            $contenido,
+            $ruta_imagen
+        );
+
+        if ($consulta->execute()) {
+            header('Location: foro_post.php?id=' . $conexion->insert_id);
+            exit;
         }
 
-        if (!$error) {
-            $stmt = $conexion->prepare(
-                "INSERT INTO foro_posts (id_categoria, usuario_id, autor_nombre, titulo, contenido, imagen)
-                 VALUES (?, ?, ?, ?, ?, ?)"
-            );
-            $stmt->bind_param('iissss', $id_cat, $_SESSION['usuario_id'], $_SESSION['usuario_nombre'], $titulo, $contenido, $ruta_imagen);
-            if ($stmt->execute()) {
-                header('Location: foro_post.php?id=' . $conexion->insert_id);
-                exit;
-            } else {
-                $error = 'Error al guardar el post.';
-            }
-            $stmt->close();
-        }
+        $error = 'Error al guardar la publicación.';
+        $consulta->close();
     }
 }
 ?>

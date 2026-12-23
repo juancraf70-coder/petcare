@@ -3,84 +3,123 @@ session_start();
 header('Content-Type: application/json; charset=utf-8');
 include 'includes/conexion.php';
 
+// Este archivo recibe las acciones de votar y comentar desde JavaScript.
 if (!isset($_SESSION['usuario_id'])) {
-    echo json_encode(['ok'=>false, 'error'=>'Debes iniciar sesión']);
+    echo json_encode(['ok' => false, 'error' => 'Debes iniciar sesión']);
     exit;
 }
-$uid = (int)$_SESSION['usuario_id'];
 
-$input = json_decode(file_get_contents('php://input'), true) ?: [];
-$accion = $input['accion'] ?? '';
+$usuario_id = (int) $_SESSION['usuario_id'];
+$datos = json_decode(file_get_contents('php://input'), true);
 
+if (!is_array($datos)) {
+    $datos = [];
+}
+
+$accion = $datos['accion'] ?? '';
+
+// Guardar o cambiar un voto.
 if ($accion === 'votar') {
-    $tipo = $input['tipo'] === 'comentario' ? 'comentario' : 'post';
-    $id   = (int)($input['id'] ?? 0);
-    $valor = ((int)($input['valor'] ?? 0)) === -1 ? -1 : 1;
+    $tipo = $datos['tipo'] ?? 'post';
+    if ($tipo !== 'comentario') {
+        $tipo = 'post';
+    }
 
-    if ($id <= 0) { echo json_encode(['ok'=>false,'error'=>'ID inválido']); exit; }
+    $id = (int) ($datos['id'] ?? 0);
+    $valor = (int) ($datos['valor'] ?? 1);
+    if ($valor !== -1) {
+        $valor = 1;
+    }
 
-    // Verificar voto previo
-    $stmt = $conexion->prepare("SELECT id_voto, valor FROM foro_votos WHERE usuario_id=? AND tipo=? AND id_referencia=?");
-    $stmt->bind_param('isi', $uid, $tipo, $id);
-    $stmt->execute();
-    $prev = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    if ($id <= 0) {
+        echo json_encode(['ok' => false, 'error' => 'ID inválido']);
+        exit;
+    }
 
-    $tabla = $tipo === 'post' ? 'foro_posts' : 'foro_comentarios';
-    $campo_id = $tipo === 'post' ? 'id_post' : 'id_comentario';
+    // Buscar si esta persona ya había votado por este elemento.
+    $consulta = $conexion->prepare(
+        'SELECT id_voto, valor FROM foro_votos WHERE usuario_id = ? AND tipo = ? AND id_referencia = ?'
+    );
+    $consulta->bind_param('isi', $usuario_id, $tipo, $id);
+    $consulta->execute();
+    $voto_anterior = $consulta->get_result()->fetch_assoc();
+    $consulta->close();
 
-    if ($prev) {
-        if ((int)$prev['valor'] === $valor) {
-            // Quitar voto (toggle)
-            $conexion->query("DELETE FROM foro_votos WHERE id_voto = {$prev['id_voto']}");
-            $delta = -$valor;
+    // Elegir la tabla y el campo según el tipo de elemento.
+    if ($tipo === 'comentario') {
+        $tabla = 'foro_comentarios';
+        $campo_id = 'id_comentario';
+    } else {
+        $tabla = 'foro_posts';
+        $campo_id = 'id_post';
+    }
+
+    if ($voto_anterior) {
+        if ((int) $voto_anterior['valor'] === $valor) {
+            // Si repite el mismo voto, lo quitamos.
+            $conexion->query('DELETE FROM foro_votos WHERE id_voto = ' . (int) $voto_anterior['id_voto']);
+            $cambio_votos = -$valor;
         } else {
-            // Cambiar voto
-            $conexion->query("UPDATE foro_votos SET valor = $valor WHERE id_voto = {$prev['id_voto']}");
-            $delta = $valor - (int)$prev['valor'];
+            // Si vota al contrario, cambiamos su voto.
+            $conexion->query(
+                'UPDATE foro_votos SET valor = ' . $valor . ' WHERE id_voto = ' . (int) $voto_anterior['id_voto']
+            );
+            $cambio_votos = $valor - (int) $voto_anterior['valor'];
         }
     } else {
-        $stmt = $conexion->prepare("INSERT INTO foro_votos (usuario_id, tipo, id_referencia, valor) VALUES (?,?,?,?)");
-        $stmt->bind_param('isii', $uid, $tipo, $id, $valor);
-        $stmt->execute();
-        $stmt->close();
-        $delta = $valor;
+        // Si todavía no votó, guardamos el voto.
+        $consulta = $conexion->prepare(
+            'INSERT INTO foro_votos (usuario_id, tipo, id_referencia, valor) VALUES (?, ?, ?, ?)'
+        );
+        $consulta->bind_param('isii', $usuario_id, $tipo, $id, $valor);
+        $consulta->execute();
+        $consulta->close();
+        $cambio_votos = $valor;
     }
 
-    // Actualizar contador con signo
-    $conexion->query("UPDATE $tabla SET votos = votos + ($delta) WHERE $campo_id = $id");
+    $conexion->query(
+        "UPDATE $tabla SET votos = votos + ($cambio_votos) WHERE $campo_id = $id"
+    );
+    $resultado = $conexion->query("SELECT votos FROM $tabla WHERE $campo_id = $id");
+    $fila = $resultado->fetch_assoc();
 
-    $res = $conexion->query("SELECT votos FROM $tabla WHERE $campo_id = $id");
-    $nuevos = (int)($res->fetch_assoc()['votos'] ?? 0);
-
-    echo json_encode(['ok'=>true, 'nuevos_votos'=>$nuevos]);
+    echo json_encode(['ok' => true, 'nuevos_votos' => (int) ($fila['votos'] ?? 0)]);
     exit;
 }
 
+// Guardar un comentario.
 if ($accion === 'comentar') {
-    $id_post   = (int)($input['id_post'] ?? 0);
-    $contenido = trim($input['contenido'] ?? '');
+    $id_post = (int) ($datos['id_post'] ?? 0);
+    $contenido = trim($datos['contenido'] ?? '');
 
     if ($id_post <= 0 || $contenido === '') {
-        echo json_encode(['ok'=>false,'error'=>'Comentario vacío']); exit;
+        echo json_encode(['ok' => false, 'error' => 'Escribe un comentario']);
+        exit;
     }
+
     if (mb_strlen($contenido) > 1000) {
-        echo json_encode(['ok'=>false,'error'=>'Comentario demasiado largo']); exit;
+        echo json_encode(['ok' => false, 'error' => 'El comentario es demasiado largo']);
+        exit;
     }
 
-    $stmt = $conexion->prepare(
-        "INSERT INTO foro_comentarios (id_post, usuario_id, autor_nombre, contenido) VALUES (?,?,?,?)"
+    $nombre_usuario = $_SESSION['usuario_nombre'];
+    $consulta = $conexion->prepare(
+        'INSERT INTO foro_comentarios (id_post, usuario_id, autor_nombre, contenido) VALUES (?, ?, ?, ?)'
     );
-    $stmt->bind_param('iiss', $id_post, $uid, $_SESSION['usuario_nombre'], $contenido);
-    if (!$stmt->execute()) {
-        echo json_encode(['ok'=>false,'error'=>'Error al guardar']); exit;
+    $consulta->bind_param('iiss', $id_post, $usuario_id, $nombre_usuario, $contenido);
+
+    if (!$consulta->execute()) {
+        echo json_encode(['ok' => false, 'error' => 'No se pudo guardar el comentario']);
+        exit;
     }
-    $stmt->close();
+    $consulta->close();
 
-    $conexion->query("UPDATE foro_posts SET num_comentarios = num_comentarios + 1 WHERE id_post = $id_post");
+    $conexion->query(
+        'UPDATE foro_posts SET num_comentarios = num_comentarios + 1 WHERE id_post = ' . $id_post
+    );
 
-    echo json_encode(['ok'=>true]);
+    echo json_encode(['ok' => true]);
     exit;
 }
 
-echo json_encode(['ok'=>false, 'error'=>'Acción desconocida']);
+echo json_encode(['ok' => false, 'error' => 'Acción desconocida']);

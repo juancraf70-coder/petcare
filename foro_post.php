@@ -1,27 +1,39 @@
 <?php
 session_start();
+
+$id_post = (int) ($_GET['id'] ?? 0);
+if ($id_post <= 0) {
+    header('Location: foro.php');
+    exit;
+}
+
 include 'includes/header.php';
 
-$id = (int)($_GET['id'] ?? 0);
-if ($id <= 0) { header('Location: foro.php'); exit; }
-
-$stmt = $conexion->prepare(
+// Buscar la publicación y los datos de su categoría.
+$consulta = $conexion->prepare(
     "SELECT p.*, c.nombre AS cat_nombre, c.icono AS cat_icono, c.color AS cat_color, c.slug AS cat_slug
      FROM foro_posts p JOIN foro_categorias c ON c.id_categoria = p.id_categoria
      WHERE p.id_post = ?"
 );
-$stmt->bind_param('i', $id);
-$stmt->execute();
-$post = $stmt->get_result()->fetch_assoc();
-$stmt->close();
+$consulta->bind_param('i', $id_post);
+$consulta->execute();
+$post = $consulta->get_result()->fetch_assoc();
+$consulta->close();
 
-if (!$post) { echo "<div class='alert alert-danger'>Publicación no encontrada.</div>"; include 'includes/footer.php'; exit; }
+if (!$post) {
+    echo "<div class='alert alert-danger'>Publicación no encontrada.</div>";
+    include 'includes/footer.php';
+    exit;
+}
 
-$stmt = $conexion->prepare("SELECT * FROM foro_comentarios WHERE id_post = ? ORDER BY votos DESC, created_at ASC");
-$stmt->bind_param('i', $id);
-$stmt->execute();
-$comentarios = $stmt->get_result();
-$stmt->close();
+// Buscar los comentarios de esta publicación.
+$consulta = $conexion->prepare(
+    'SELECT * FROM foro_comentarios WHERE id_post = ? ORDER BY votos DESC, created_at ASC'
+);
+$consulta->bind_param('i', $id_post);
+$consulta->execute();
+$comentarios = $consulta->get_result();
+$consulta->close();
 ?>
 
 <a href="foro.php" class="btn btn-sm btn-outline-secondary mb-3"><i class="bi bi-arrow-left"></i> Volver al foro</a>
@@ -96,36 +108,53 @@ $stmt->close();
 
 <script>
 // Votos
-document.querySelectorAll('.btn-vote').forEach(b => {
-    b.addEventListener('click', function() {
+document.querySelectorAll('.btn-vote').forEach(function(boton) {
+    boton.addEventListener('click', function() {
+        const id = this.dataset.id;
         fetch('foro_guardar.php', {
-            method:'POST',
-            headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({accion:'votar', tipo:this.dataset.tipo, id:this.dataset.id, valor:this.dataset.valor})
-        }).then(r=>r.json()).then(d=>{
-            if (d.ok) document.querySelector('.votos-'+this.dataset.id).textContent = d.nuevos_votos;
-            else alert(d.error || 'Inicia sesión');
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                accion: 'votar',
+                tipo: this.dataset.tipo,
+                id: id,
+                valor: this.dataset.valor
+            })
+        }).then(function(respuesta) {
+            return respuesta.json();
+        }).then(function(datos) {
+            if (datos.ok) {
+                document.querySelector('.votos-' + id).textContent = datos.nuevos_votos;
+            } else {
+                alert(datos.error || 'Inicia sesión');
+            }
         });
     });
 });
 
-// Comentario
+// Enviar el comentario sin recargar la página completa.
 const form = document.getElementById('formComentario');
 if (form) {
-    form.addEventListener('submit', e => {
-        e.preventDefault();
-        const fd = new FormData(form);
+    form.addEventListener('submit', function(evento) {
+        evento.preventDefault();
+        const datos_formulario = new FormData(form);
+
         fetch('foro_guardar.php', {
-            method:'POST',
-            headers:{'Content-Type':'application/json'},
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
                 accion: 'comentar',
-                id_post: fd.get('id_post'),
-                contenido: fd.get('contenido')
+                id_post: datos_formulario.get('id_post'),
+                contenido: datos_formulario.get('contenido')
             })
-        }).then(r=>r.json()).then(d=>{
-            if (d.ok) location.reload();
-            else alert(d.error);
+        }).then(function(respuesta) {
+            return respuesta.json();
+        }).then(function(datos) {
+            if (datos.ok) {
+                location.reload();
+            } else {
+                alert(datos.error);
+            }
         });
     });
 }
